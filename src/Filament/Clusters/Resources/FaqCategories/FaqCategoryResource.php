@@ -4,31 +4,47 @@ declare(strict_types=1);
 
 namespace Misaf\VendraFaq\Filament\Clusters\Resources\FaqCategories;
 
+use BackedEnum;
 use Filament\Resources\Resource;
 use Filament\Schemas\Schema;
+use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Table;
 use LaraZeus\SpatieTranslatable\Resources\Concerns\Translatable;
-use Misaf\VendraFaq\Filament\Clusters\FaqsCluster;
 use Misaf\VendraFaq\Filament\Clusters\Resources\FaqCategories\Pages\CreateFaqCategory;
 use Misaf\VendraFaq\Filament\Clusters\Resources\FaqCategories\Pages\EditFaqCategory;
 use Misaf\VendraFaq\Filament\Clusters\Resources\FaqCategories\Pages\ListFaqCategories;
 use Misaf\VendraFaq\Filament\Clusters\Resources\FaqCategories\Pages\ViewFaqCategory;
 use Misaf\VendraFaq\Filament\Clusters\Resources\FaqCategories\Schemas\FaqCategoryForm;
+use Misaf\VendraFaq\Filament\Clusters\Resources\FaqCategories\Schemas\FaqCategoryInfolist;
 use Misaf\VendraFaq\Filament\Clusters\Resources\FaqCategories\Tables\FaqCategoryTable;
 use Misaf\VendraFaq\Filament\Clusters\Resources\Faqs\RelationManagers\FaqRelationManager;
 use Misaf\VendraFaq\Models\FaqCategory;
+use Misaf\VendraSupport\Filament\Clusters\ContentCluster;
+use Misaf\VendraSupport\Filament\Concerns\InteractsWithTranslatedGlobalSearch;
+use Misaf\VendraSupport\Filament\Navigation\NavigationPriority;
 
 final class FaqCategoryResource extends Resource
 {
+    use InteractsWithTranslatedGlobalSearch;
     use Translatable;
 
     protected static ?string $model = FaqCategory::class;
 
-    protected static ?int $navigationSort = 2;
+    protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedFolder;
 
-    protected static ?string $slug = 'categories';
+    protected static ?int $navigationSort = NavigationPriority::FaqCategories->value;
 
-    protected static ?string $cluster = FaqsCluster::class;
+    protected static ?string $slug = 'faq-categories';
+
+    protected static ?string $cluster = ContentCluster::class;
+
+    /**
+     * @return array<int, string>
+     */
+    protected static function translatableGlobalSearchAttributes(): array
+    {
+        return ['name', 'slug'];
+    }
 
     public static function getBreadcrumb(): string
     {
@@ -40,19 +56,14 @@ final class FaqCategoryResource extends Resource
         return __('vendra-faq::navigation.faq_category');
     }
 
-    public static function getNavigationGroup(): string
-    {
-        return __('vendra-faq::navigation.faq_management');
-    }
-
     public static function getNavigationLabel(): string
     {
-        return __('vendra-faq::navigation.faq_category');
+        return __('vendra-faq::navigation.faq_categories');
     }
 
     public static function getPluralModelLabel(): string
     {
-        return __('vendra-faq::navigation.faq_category');
+        return __('vendra-faq::navigation.faq_categories');
     }
 
     public static function getRelations(): array
@@ -65,10 +76,10 @@ final class FaqCategoryResource extends Resource
     public static function getPages(): array
     {
         return [
-            'index'  => ListFaqCategories::route('/'),
+            'index' => ListFaqCategories::route('/'),
             'create' => CreateFaqCategory::route('/create'),
-            'view'   => ViewFaqCategory::route('/{record}'),
-            'edit'   => EditFaqCategory::route('/{record}/edit'),
+            'view' => ViewFaqCategory::route('/{record}'),
+            'edit' => EditFaqCategory::route('/{record}/edit'),
         ];
     }
 
@@ -80,6 +91,11 @@ final class FaqCategoryResource extends Resource
     public static function form(Schema $schema): Schema
     {
         return FaqCategoryForm::configure($schema);
+    }
+
+    public static function infolist(Schema $schema): Schema
+    {
+        return FaqCategoryInfolist::configure($schema);
     }
 
     public static function table(Table $table): Table

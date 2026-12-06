@@ -4,36 +4,40 @@ declare(strict_types=1);
 
 namespace Misaf\VendraFaq\Database\Seeders;
 
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Validator;
 use Misaf\VendraFaq\Database\Factories\FaqCategoryFactory;
 use Misaf\VendraFaq\Database\Factories\FaqFactory;
+use Misaf\VendraFaq\Models\Faq;
 use Misaf\VendraFaq\Models\FaqCategory;
-use Misaf\VendraSupport\Database\Seeders\DemoContentSeeder as BaseDemoContentSeeder;
+use Misaf\VendraSupport\Tenancy\Database\Seeders\DemoContentSeeder as BaseDemoContentSeeder;
 
 final class DemoContentSeeder extends BaseDemoContentSeeder
 {
+    protected const array FACTORIES = [FaqCategoryFactory::class, FaqFactory::class];
+
     protected function seedFactories(): void
     {
-        $this->currentTenantOrNull();
-
         FaqCategoryFactory::new()
-            ->enabled()
+            ->active()
             ->count(4)
             ->create()
-            ->each(fn(FaqCategory $faqCategory): mixed => FaqFactory::new()
+            ->each(fn (FaqCategory $faqCategory): mixed => FaqFactory::new()
                 ->forCategory($faqCategory)
-                ->enabled()
+                ->active()
                 ->count(3)
                 ->create());
     }
 
     /**
-     * @param list<array<string, mixed>> $records
+     * Seed the fixtures idempotently, keyed on the first locale's slug.
+     *
+     * Store provisioning retries the whole seed list, so a partial run must be repeatable.
+     *
+     * @param  list<array<string, mixed>>  $records
      */
     protected function seedFixtures(array $records): void
     {
-        $this->currentTenantOrNull();
-
         foreach ($records as $record) {
             $this->handleSeedFixtureRecord($this->validatedFixtureRecord($record));
         }
@@ -44,25 +48,31 @@ final class DemoContentSeeder extends BaseDemoContentSeeder
      *     name: non-empty-array<string, string>,
      *     description: non-empty-array<string, string>,
      *     slug: non-empty-array<string, string>,
-     *     status: bool,
+     *     active: bool,
      *     faqs: list<array{
      *         name: non-empty-array<string, string>,
      *         description: non-empty-array<string, string>,
      *         slug: non-empty-array<string, string>,
-     *         status: bool
+     *         active: bool
      *     }>
      * } $data
      */
     private function handleSeedFixtureRecord(array $data): void
     {
-        $faqCategory = FaqCategory::create([
-            'name'        => $data['name'],
-            'description' => $data['description'],
-            'slug'        => $data['slug'],
-            'status'      => $data['status'],
-        ]);
+        $slug = Arr::get($data, 'slug');
+        $locale = array_key_first($slug);
 
-        foreach ($data['faqs'] as $faqRecord) {
+        $faqCategory = FaqCategory::query()
+            ->where('slug->'.$locale, $slug[$locale])
+            ->first()
+            ?? FaqCategory::query()->create([
+                'name' => Arr::get($data, 'name'),
+                'description' => Arr::get($data, 'description'),
+                'slug' => Arr::get($data, 'slug'),
+                'active' => Arr::get($data, 'active'),
+            ]);
+
+        foreach (Arr::get($data, 'faqs') as $faqRecord) {
             $this->handleFaqFixtureRecord($faqCategory, $faqRecord);
         }
     }
@@ -72,32 +82,42 @@ final class DemoContentSeeder extends BaseDemoContentSeeder
      *     name: non-empty-array<string, string>,
      *     description: non-empty-array<string, string>,
      *     slug: non-empty-array<string, string>,
-     *     status: bool
+     *     active: bool
      * } $faqRecord
      */
     private function handleFaqFixtureRecord(FaqCategory $faqCategory, array $faqRecord): void
     {
+        $slug = Arr::get($faqRecord, 'slug');
+        $locale = array_key_first($slug);
+
+        $existingFaq = $faqCategory->faqs()
+            ->where('slug->'.$locale, $slug[$locale])
+            ->first();
+
+        if ($existingFaq instanceof Faq) {
+            return;
+        }
+
         $faqCategory->faqs()->create([
-            'name'        => $faqRecord['name'],
-            'description' => $faqRecord['description'],
-            'slug'        => $faqRecord['slug'],
-            'status'      => $faqRecord['status'],
+            'name' => Arr::get($faqRecord, 'name'),
+            'description' => Arr::get($faqRecord, 'description'),
+            'slug' => Arr::get($faqRecord, 'slug'),
+            'active' => Arr::get($faqRecord, 'active'),
         ]);
     }
 
     /**
-     * @param array<string, mixed> $record
-     *
+     * @param  array<string, mixed>  $record
      * @return array{
      *     name: non-empty-array<string, string>,
      *     description: non-empty-array<string, string>,
      *     slug: non-empty-array<string, string>,
-     *     status: bool,
+     *     active: bool,
      *     faqs: list<array{
      *         name: non-empty-array<string, string>,
      *         description: non-empty-array<string, string>,
      *         slug: non-empty-array<string, string>,
-     *         status: bool
+     *         active: bool
      *     }>
      * }
      */
@@ -107,34 +127,34 @@ final class DemoContentSeeder extends BaseDemoContentSeeder
          *     name: non-empty-array<string, string>,
          *     description: non-empty-array<string, string>,
          *     slug: non-empty-array<string, string>,
-         *     status: bool,
+         *     active: bool,
          *     faqs: list<array{
          *         name: non-empty-array<string, string>,
          *         description: non-empty-array<string, string>,
          *         slug: non-empty-array<string, string>,
-         *         status: bool
+         *         active: bool
          *     }>
          * } $validated
          */
         $validated = Validator::make(
             data: $record,
             rules: [
-                'name'                 => ['required', 'array', 'min:1'],
-                'name.*'               => ['required', 'string'],
-                'description'          => ['required', 'array', 'min:1'],
-                'description.*'        => ['required', 'string'],
-                'slug'                 => ['required', 'array', 'min:1'],
-                'slug.*'               => ['required', 'string'],
-                'status'               => ['required', 'boolean'],
-                'faqs'                 => ['required', 'array', 'list'],
-                'faqs.*'               => ['required', 'array:name,description,slug,status'],
-                'faqs.*.name'          => ['required', 'array', 'min:1'],
-                'faqs.*.name.*'        => ['required', 'string'],
-                'faqs.*.description'   => ['required', 'array', 'min:1'],
+                'name' => ['required', 'array', 'min:1'],
+                'name.*' => ['required', 'string'],
+                'description' => ['required', 'array', 'min:1'],
+                'description.*' => ['required', 'string'],
+                'slug' => ['required', 'array', 'min:1'],
+                'slug.*' => ['required', 'string'],
+                'active' => ['required', 'boolean'],
+                'faqs' => ['required', 'array', 'list'],
+                'faqs.*' => ['required', 'array:name,description,slug,active'],
+                'faqs.*.name' => ['required', 'array', 'min:1'],
+                'faqs.*.name.*' => ['required', 'string'],
+                'faqs.*.description' => ['required', 'array', 'min:1'],
                 'faqs.*.description.*' => ['required', 'string'],
-                'faqs.*.slug'          => ['required', 'array', 'min:1'],
-                'faqs.*.slug.*'        => ['required', 'string'],
-                'faqs.*.status'        => ['required', 'boolean'],
+                'faqs.*.slug' => ['required', 'array', 'min:1'],
+                'faqs.*.slug.*' => ['required', 'string'],
+                'faqs.*.active' => ['required', 'boolean'],
             ],
         )->validate();
 
